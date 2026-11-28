@@ -1,0 +1,680 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chord Finder</title>
+<style>
+  :root {
+    --bg: #0f1115; --panel: #171a21; --panel2: #1e222b; --line: #2a2f3a;
+    --text: #e8eaf0; --dim: #8b92a3; --accent: #7c9cff; --accent2: #ffb86b;
+    --good: #5fd39a; --sel: rgba(124,156,255,.18);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif; }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 28px 20px 60px; }
+  header { display: flex; align-items: baseline; gap: 12px; margin-bottom: 20px; }
+  h1 { font-size: 22px; margin: 0; letter-spacing: -.01em; }
+  header span { color: var(--dim); font-size: 14px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
+  #drop { border: 2px dashed var(--line); border-radius: 14px; padding: 46px 20px; text-align: center;
+    color: var(--dim); cursor: pointer; transition: .15s; }
+  #drop.over, #drop:hover { border-color: var(--accent); color: var(--text); background: var(--sel); }
+  #drop b { color: var(--text); font-size: 17px; display: block; margin-bottom: 4px; }
+  body.dragging::after { content: "Drop it"; position: fixed; inset: 0; display: grid; place-items: center;
+    background: rgba(15,17,21,.85); font-size: 32px; font-weight: 600; border: 3px dashed var(--accent); }
+  .hidden { display: none !important; }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .file-name { font-weight: 600; margin-right: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 50%; }
+  button { background: var(--panel2); color: var(--text); border: 1px solid var(--line); border-radius: 9px;
+    padding: 8px 14px; font: inherit; font-size: 14px; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); color: #0b0d12; border-color: var(--accent); font-weight: 600; }
+  button:disabled { opacity: .45; cursor: default; }
+  .wave-box { position: relative; margin-top: 14px; user-select: none; }
+  canvas { display: block; width: 100%; border-radius: 10px; background: var(--panel2); cursor: crosshair; }
+  #timeline { position: relative; height: 44px; overflow: hidden; }
+  #bassline { position: relative; height: 30px; overflow: hidden; }
+  .lane-label { color: var(--dim); font-size: 11px; text-transform: uppercase; letter-spacing: .08em; margin: 8px 0 3px; }
+  .bass-note { position: absolute; top: 0; height: 100%; border-radius: 6px; background: rgba(124,156,255,.10);
+    border: 1px solid rgba(124,156,255,.25); display: grid; place-items: center; font-size: 12px; font-weight: 600;
+    color: #aebdff; overflow: hidden; white-space: nowrap; cursor: pointer; }
+  .bass-note:hover, .bass-note.on { border-color: var(--accent); color: #fff; background: rgba(124,156,255,.25); }
+  .prog-repeat { align-self: center; color: var(--dim); font-size: 14px; margin-left: 4px; }
+  .tools { margin-top: 12px; gap: 14px; }
+  .group { display: flex; align-items: center; gap: 6px; }
+  .group button { padding: 6px 11px; }
+  .glabel { color: var(--dim); font-size: 12px; text-transform: uppercase; letter-spacing: .08em; margin-right: 2px; }
+  .val { min-width: 52px; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .val.shifted { color: var(--accent2); }
+  .seg { gap: 0; }
+  .seg button { border-radius: 0; } .seg button:first-child { border-radius: 9px 0 0 9px; }
+  .seg button:last-child { border-radius: 0 9px 9px 0; border-left: none; }
+  .seg button.on { background: var(--sel); border-color: var(--accent); color: var(--text); }
+  .zoom { margin-left: auto; }
+  #loop.on { background: rgba(255,184,107,.16); border-color: var(--accent2); color: var(--accent2); }
+  #overview { position: relative; height: 10px; margin-top: 6px; border-radius: 5px; background: var(--panel2); }
+  #overview.hidden-ish { visibility: hidden; }
+  #thumb { position: absolute; top: 0; height: 100%; border-radius: 5px; background: #3a4256; cursor: grab; min-width: 8px; }
+  #thumb:hover, #thumb.drag { background: var(--accent); }
+  .shift-note { color: var(--accent2); font-size: 13px; margin-top: 6px; }
+  .tl-chord { position: absolute; top: 0; height: 100%; border-radius: 7px; background: var(--panel2);
+    border: 1px solid var(--line); display: grid; place-items: center; font-weight: 600; font-size: 13px;
+    overflow: hidden; white-space: nowrap; cursor: pointer; }
+  .tl-chord:hover, .tl-chord.on { border-color: var(--accent2); color: var(--accent2); }
+  .tl-chord.nc { color: var(--dim); font-weight: 400; }
+  .hint { color: var(--dim); font-size: 13px; margin-top: 8px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin-top: 14px; }
+  .label { color: var(--dim); font-size: 12px; text-transform: uppercase; letter-spacing: .08em; margin-bottom: 6px; }
+  .big { font-size: 38px; font-weight: 700; letter-spacing: -.02em; line-height: 1.1; }
+  .sub { color: var(--dim); font-size: 14px; margin-top: 4px; }
+  .bar { height: 6px; border-radius: 3px; background: var(--panel2); margin-top: 10px; overflow: hidden; }
+  .bar i { display: block; height: 100%; background: var(--good); }
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; }
+  .chip { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px;
+    cursor: pointer; text-align: center; min-width: 64px; }
+  .chip:hover { border-color: var(--accent2); }
+  .chip .n { font-weight: 700; font-size: 18px; }
+  .chip .r { color: var(--dim); font-size: 12px; }
+  .chip.prog .n { font-size: 24px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th { text-align: left; color: var(--dim); font-weight: 500; font-size: 12px; text-transform: uppercase;
+    letter-spacing: .06em; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+  td { padding: 8px; border-bottom: 1px solid var(--line); }
+  tr.click { cursor: pointer; } tr.click:hover td { background: var(--panel2); }
+  .conf { display: inline-block; width: 50px; height: 5px; border-radius: 3px; background: var(--panel2); vertical-align: middle; }
+  .conf i { display: block; height: 100%; border-radius: 3px; background: var(--good); }
+  .piano { display: flex; height: 70px; margin-top: 10px; position: relative; }
+  .wk { flex: 1; background: #dfe3ea; border: 1px solid #0f1115; border-radius: 0 0 5px 5px; }
+  .wk.on { background: var(--accent2); }
+  .bk { position: absolute; width: 4.6%; height: 60%; background: #0f1115; border-radius: 0 0 4px 4px; top: 0; }
+  .bk.on { background: #e08a2e; }
+  .notes { font-family: ui-monospace, Menlo, monospace; color: var(--dim); }
+  #status { margin-top: 14px; color: var(--dim); }
+  #status.err { color: #ff7b7b; }
+  .spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid var(--line); border-top-color: var(--accent);
+    border-radius: 50%; animation: spin 0.8s linear infinite; vertical-align: -2px; margin-right: 8px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  section { margin-top: 14px; }
+  .help summary { cursor: pointer; color: var(--dim); }
+  .help p { color: var(--dim); font-size: 14px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header><h1>Chord Finder</h1><span>Drop a sample to find its key, chords and tempo</span></header>
+
+  <div id="drop" class="panel">
+    <b>Drop an audio file here</b>
+    or click to browse · WAV, MP3, AIFF, FLAC, M4A
+    <input id="file" type="file" accept="audio/*,.wav,.mp3,.aif,.aiff,.flac,.m4a,.ogg" hidden>
+  </div>
+
+  <div id="player" class="panel hidden" style="margin-top:14px">
+    <div class="row">
+      <div class="file-name" id="fname"></div>
+      <button id="play">▶ Play</button>
+      <button id="loop" title="Loop the selection (or the whole sample if nothing is selected) · shortcut: L">⟲ Loop</button>
+      <button id="clearSel" disabled>Clear selection</button>
+      <button id="analyzeSel" class="primary" disabled>Analyze selection</button>
+      <button id="newFile">New file</button>
+    </div>
+    <div class="row tools">
+      <div class="group" title="Pitch shift in semitones">
+        <span class="glabel">Pitch</span>
+        <button id="pitchDown" aria-label="Pitch down">−</button>
+        <span class="val" id="pitchVal">0 st</span>
+        <button id="pitchUp" aria-label="Pitch up">+</button>
+        <button id="pitchReset" disabled>Reset</button>
+      </div>
+      <div class="group seg" role="radiogroup" aria-label="Pitch mode">
+        <button id="modeKeep" class="on" title="Change pitch, keep the tempo (high quality, takes a moment)">Keep tempo</button>
+        <button id="modeRepitch" title="Pitch and speed change together, like a sampler or turntable">Repitch</button>
+      </div>
+      <button id="download" disabled title="Save the pitch-shifted sample as a WAV for your DAW">⬇ Download WAV</button>
+      <div class="group zoom">
+        <span class="glabel">Zoom</span>
+        <button id="zoomOut" aria-label="Zoom out">−</button>
+        <span class="val" id="zoomVal">100%</span>
+        <button id="zoomIn" aria-label="Zoom in">+</button>
+        <button id="zoomFit">Fit</button>
+      </div>
+    </div>
+    <div class="wave-box">
+      <canvas id="wave" height="140"></canvas>
+    </div>
+    <div class="lane-label">Chords</div>
+    <div id="timeline"></div>
+    <div class="lane-label">Bass</div>
+    <div id="bassline"></div>
+    <div id="overview"><div id="thumb"></div></div>
+    <div class="hint">Drag across the waveform to pick a slice, then hit <b>Analyze selection</b> — start your selection on the "1" of a bar and it becomes bar 1. Click any chord to hear it. Space = play/stop, L = loop.
+      Zoom: pinch or ⌘ + scroll on the waveform, <b>+</b>/<b>−</b> keys · Scroll sideways or drag the bar to move around.</div>
+    <div id="status"></div>
+  </div>
+
+  <div id="results" class="hidden">
+    <div class="grid">
+      <div class="panel">
+        <div class="label">Key</div>
+        <div class="big" id="keyName"></div>
+        <div class="sub" id="keyRel"></div>
+        <div class="bar"><i id="keyConf"></i></div>
+        <div class="sub" id="keyAlt"></div>
+        <div class="shift-note" id="keyOrig"></div>
+      </div>
+      <div class="panel">
+        <div class="label">Tempo</div>
+        <div class="big" id="bpm"></div>
+        <div class="sub" id="bpmAlt"></div>
+      </div>
+      <div class="panel">
+        <div class="label">Scale notes</div>
+        <div class="big" style="font-size:22px" id="scale"></div>
+        <div class="piano" id="scalePiano"></div>
+      </div>
+    </div>
+
+    <section class="panel">
+      <div class="label">Progression</div>
+      <div class="chips" id="prog"></div>
+    </section>
+
+    <section class="panel">
+      <div class="label">Chords bar by bar</div>
+      <table>
+        <thead><tr><th>Bar</th><th>Length</th><th>Chord</th><th>In key</th><th>Notes</th><th>Bass</th><th>Confidence</th></tr></thead>
+        <tbody id="chordRows"></tbody>
+      </table>
+    </section>
+
+    <section class="panel">
+      <div class="label">Other chords that fit this key — use these to build out your beat</div>
+      <div class="chips" id="diatonic"></div>
+      <div class="piano hidden" id="chordPiano"></div>
+    </section>
+
+    <section class="panel help">
+      <details>
+        <summary>How does this work / how accurate is it?</summary>
+        <p>The drums are filtered out first, then the app measures how loud each of the 12 musical notes is over time.
+        The overall balance of notes gives the <b>key</b>. The app finds the beats and bars (assuming 4/4) and picks
+        <b>one main chord per bar</b> — it only splits a bar in half when both halves are clearly different chords,
+        so quick passing chords are ignored. The bass note decides close calls. The <b>bass lane</b> shows the
+        lowest note on every beat, so you can copy the bassline.</p>
+        <p>If the bar lines look a beat off, select the loop starting exactly on the "1" and analyze the selection.</p>
+        <p>It's very good on clean loops (keys, pads, guitar, strings). Busy mixes, heavy distortion, or vocals-only
+        samples are harder — trust your ears, and use the play buttons to compare. If a key and its "relative" key
+        (e.g. C major / A minor) are close, they share the same notes, so either works for picking chords.</p>
+      </details>
+    </section>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const NOTES = ["C","C#","D","Eb","E","F","F#","G","Ab","A","Bb","B"];
+const ALIASES = {"Db":"C#","D#":"Eb","Gb":"F#","G#":"Ab","A#":"Bb"};
+const noteIdx = n => NOTES.indexOf(ALIASES[n] || n);
+
+let ctx, buffer, file, source, playStart = 0, playOffset = 0, playing = false, raf;
+let sel = null;           // {start, end} in seconds (original sample time)
+let result = null;        // raw analysis from the server (untransposed)
+let view = { start: 0, end: 1 };  // visible part of the waveform, in seconds
+let semis = 0, pitchMode = "keep";
+const shifted = new Map(); // "keep:3" -> Promise<AudioBuffer>
+
+function audio() { ctx = ctx || new (window.AudioContext || window.webkitAudioContext)(); return ctx; }
+const rate = () => pitchMode === "repitch" ? Math.pow(2, semis / 12) : 1;
+const dur = () => buffer ? buffer.duration : 1;
+
+// ---------- file loading ----------
+$("drop").onclick = () => $("file").click();
+$("file").onchange = e => e.target.files[0] && loadFile(e.target.files[0]);
+$("newFile").onclick = () => { stop(); $("file").value = ""; $("file").click(); };
+
+let dragDepth = 0;
+addEventListener("dragenter", e => { e.preventDefault(); dragDepth++; document.body.classList.add("dragging"); });
+addEventListener("dragleave", e => { if (--dragDepth <= 0) { dragDepth = 0; document.body.classList.remove("dragging"); } });
+addEventListener("dragover", e => e.preventDefault());
+addEventListener("drop", e => {
+  e.preventDefault(); dragDepth = 0; document.body.classList.remove("dragging");
+  const f = e.dataTransfer.files[0]; if (f) loadFile(f);
+});
+
+async function loadFile(f) {
+  stop(); file = f; sel = null; result = null; playOffset = 0; shifted.clear();
+  $("fname").textContent = f.name;
+  $("drop").classList.add("hidden"); $("player").classList.remove("hidden");
+  $("results").classList.add("hidden"); $("timeline").innerHTML = "";
+  try { buffer = await audio().decodeAudioData(await f.arrayBuffer()); } catch { buffer = null; }
+  buildPeaks(); view = { start: 0, end: dur() };
+  updateSelButtons(); updatePitchUI(); drawAll();
+  analyze();
+}
+
+// ---------- waveform (zoomable) ----------
+const cv = $("wave"), BLOCK = 256;
+let blocks = null, peakMax = 1;
+function buildPeaks() {  // max |amplitude| per 256 samples, so zoomed-out drawing stays fast
+  blocks = null; if (!buffer) return;
+  const d = buffer.getChannelData(0), n = Math.ceil(d.length / BLOCK);
+  blocks = new Float32Array(n);
+  for (let b = 0; b < n; b++) { let m = 0; const e = Math.min(d.length, (b + 1) * BLOCK);
+    for (let i = b * BLOCK; i < e; i++) { const v = Math.abs(d[i]); if (v > m) m = v; } blocks[b] = m; }
+  peakMax = blocks.reduce((a, b) => Math.max(a, b), 0) || 1;
+}
+function peakAt(s0, s1) {  // max amplitude between sample indexes
+  if (s1 - s0 >= BLOCK) { let m = 0; for (let b = Math.floor(s0 / BLOCK); b <= Math.floor(s1 / BLOCK) && b < blocks.length; b++) m = Math.max(m, blocks[b]); return m; }
+  const d = buffer.getChannelData(0); let m = 0;
+  for (let i = Math.max(0, Math.floor(s0)); i <= s1 && i < d.length; i++) m = Math.max(m, Math.abs(d[i]));
+  return m;
+}
+const vlen = () => view.end - view.start;
+const sx = (t, w) => (t - view.start) / vlen() * w;
+
+function drawWave() {
+  const dpr = devicePixelRatio || 1, w = cv.clientWidth, h = 140;
+  if (cv.width !== w * dpr) { cv.width = w * dpr; cv.height = h * dpr; }
+  const g = cv.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+  if (!buffer) { g.fillStyle = "#8b92a3"; g.fillText("(waveform preview not available for this format)", 14, 74); return; }
+  if (result) { // alternate shading per chord
+    g.fillStyle = "rgba(255,255,255,.05)";
+    result.chords.forEach((c, i) => { if (i % 2) g.fillRect(sx(c.start, w), 0, sx(c.end, w) - sx(c.start, w), h); });
+  }
+  if (result && result.bars) {  // bar lines + bar numbers
+    const pxPerBar = result.bars.length > 1 ? sx(result.bars[1], w) - sx(result.bars[0], w) : w;
+    const every = pxPerBar > 28 ? 1 : pxPerBar > 12 ? 4 : 16;
+    g.font = "10px -apple-system, sans-serif";
+    result.bars.forEach((t, i) => {
+      if (t < view.start || t > view.end || i % every) return;
+      const x = sx(t, w); g.fillStyle = "rgba(255,255,255,.16)"; g.fillRect(x, 0, 1, h);
+      g.fillStyle = "#8b92a3"; g.fillText(String(i + 1), x + 3, 11);
+    });
+  }
+  if (sel) { g.fillStyle = "rgba(124,156,255,.22)"; g.fillRect(sx(sel.start, w), 0, sx(sel.end, w) - sx(sel.start, w), h); }
+  if (looping) { const L = loopRegion(); g.fillStyle = "#ffb86b"; g.fillRect(sx(L.start, w), 0, sx(L.end, w) - sx(L.start, w), 3); }
+  const sr = buffer.sampleRate, spp = vlen() * sr / w;
+  for (let x = 0; x < w; x++) {
+    const t = view.start + x / w * vlen(); if (t > dur()) break;
+    const p = peakAt(t * sr, t * sr + spp) / peakMax, inSel = sel && t >= sel.start && t <= sel.end;
+    g.fillStyle = inSel ? "#7c9cff" : "#4a5266";
+    const ph = Math.max(1, p * (h / 2 - 6)); g.fillRect(x, h / 2 - ph, 1, ph * 2);
+  }
+  // time ruler
+  g.fillStyle = "#8b92a3"; g.font = "11px -apple-system, sans-serif";
+  const steps = [0.01, 0.02, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 15, 30, 60];
+  const step = steps.find(s => s / vlen() * w > 70) || 60;
+  for (let t = Math.ceil(view.start / step) * step; t < view.end; t += step) {
+    const x = sx(t, w); g.fillRect(x, h - 6, 1, 6); g.fillText(fmt(t, step < 0.1 ? 2 : 1), x + 3, h - 4);
+  }
+  if (playing || playOffset) { g.fillStyle = "#ffb86b"; g.fillRect(sx(curTime(), w), 0, 2, h); }
+}
+
+function drawAll() { drawWave(); renderTimeline(); drawOverview(); }
+addEventListener("resize", drawAll);
+
+// ---------- zoom & pan ----------
+function setView(start, end) {
+  const D = dur(), minLen = Math.min(D, 0.05);
+  let len = Math.min(D, Math.max(minLen, end - start));
+  start = Math.max(0, Math.min(start, D - len));
+  view = { start, end: start + len };
+  $("zoomVal").textContent = Math.round(D / len * 100) + "%";
+  drawAll();
+}
+function zoomBy(factor, anchorT) {
+  const a = anchorT ?? (playing ? curTime() : (view.start + view.end) / 2);
+  const f = (a - view.start) / vlen(), len = vlen() / factor;
+  setView(a - f * len, a - f * len + len);
+}
+$("zoomIn").onclick = () => zoomBy(2);
+$("zoomOut").onclick = () => zoomBy(0.5);
+$("zoomFit").onclick = () => setView(0, dur());
+
+function onWheel(e) {
+  if (!buffer) return;
+  const r = cv.getBoundingClientRect(), t = view.start + (e.clientX - r.left) / r.width * vlen();
+  if (e.ctrlKey || e.metaKey) {           // pinch on trackpad, or ⌘ + scroll
+    e.preventDefault(); zoomBy(Math.exp(-e.deltaY * 0.01), t);
+  } else if (Math.abs(e.deltaX) > Math.abs(e.deltaY) || e.shiftKey) {  // sideways scroll pans
+    e.preventDefault(); const d = (e.shiftKey ? e.deltaY : e.deltaX) / r.width * vlen();
+    setView(view.start + d, view.end + d);
+  }
+}
+cv.addEventListener("wheel", onWheel, { passive: false });
+$("timeline").addEventListener("wheel", onWheel, { passive: false });
+
+function drawOverview() {
+  const ov = $("overview"), th = $("thumb");
+  ov.classList.toggle("hidden-ish", !buffer || vlen() >= dur() - 1e-6);
+  th.style.left = (view.start / dur() * 100) + "%"; th.style.width = (vlen() / dur() * 100) + "%";
+}
+let thumbDrag = null;
+$("thumb").onmousedown = e => { e.preventDefault(); thumbDrag = { x: e.clientX, start: view.start }; $("thumb").classList.add("drag"); };
+$("overview").onmousedown = e => {  // click on the bar = jump there
+  if (e.target !== $("overview")) return;
+  const r = $("overview").getBoundingClientRect(), t = (e.clientX - r.left) / r.width * dur();
+  setView(t - vlen() / 2, t + vlen() / 2);
+};
+
+// ---------- selection & seeking ----------
+let dragFrom = null;
+const tAt = e => { const r = cv.getBoundingClientRect(); return view.start + Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * vlen(); };
+cv.onmousedown = e => { if (!buffer) return; dragFrom = tAt(e); };
+addEventListener("mousemove", e => {
+  if (thumbDrag) { const d = (e.clientX - thumbDrag.x) / $("overview").clientWidth * dur();
+    return setView(thumbDrag.start + d, thumbDrag.start + d + vlen()); }
+  if (dragFrom === null) return; const t = tAt(e);
+  if (Math.abs(t - dragFrom) > vlen() * 0.005) { sel = { start: Math.min(dragFrom, t), end: Math.max(dragFrom, t) }; updateSelButtons(); drawWave(); }
+});
+addEventListener("mouseup", e => {
+  if (thumbDrag) { thumbDrag = null; $("thumb").classList.remove("drag"); return; }
+  if (dragFrom === null) return;
+  const t = tAt(e);
+  if (Math.abs(t - dragFrom) <= vlen() * 0.005) { sel = null; seek(t); } // a click = seek
+  else if (looping && playing) play(sel.start);  // new loop region: jump into it
+  dragFrom = null; updateSelButtons(); drawWave();
+});
+function updateSelButtons() {
+  $("analyzeSel").disabled = !sel; $("clearSel").disabled = !sel;
+  $("analyzeSel").textContent = sel ? `Analyze selection (${fmt(sel.start)}–${fmt(sel.end)})` : "Analyze selection";
+}
+$("clearSel").onclick = () => { sel = null; updateSelButtons(); if (looping && playing) play(curTime()); drawWave(); analyze(); };
+$("analyzeSel").onclick = () => analyze();
+
+// ---------- pitch ----------
+function setPitch(n, mode) {
+  semis = Math.max(-12, Math.min(12, n)); if (mode) pitchMode = mode;
+  updatePitchUI(); if (result) render();
+  if (pitchMode === "keep" && semis !== 0) getShifted().catch(() => {}); // start preparing now
+  if (playing) play(curTime());
+}
+function updatePitchUI() {
+  $("pitchVal").textContent = (semis > 0 ? "+" : "") + semis + " st";
+  $("pitchVal").classList.toggle("shifted", semis !== 0);
+  $("pitchReset").disabled = semis === 0; $("download").disabled = semis === 0 || !file;
+  $("modeKeep").classList.toggle("on", pitchMode === "keep");
+  $("modeRepitch").classList.toggle("on", pitchMode === "repitch");
+}
+$("pitchUp").onclick = () => setPitch(semis + 1);
+$("pitchDown").onclick = () => setPitch(semis - 1);
+$("pitchReset").onclick = () => setPitch(0);
+$("modeKeep").onclick = () => setPitch(semis, "keep");
+$("modeRepitch").onclick = () => setPitch(semis, "repitch");
+
+async function fetchShift(n, mode) {
+  const fd = new FormData(); fd.append("file", file); fd.append("semitones", n); fd.append("mode", mode);
+  const r = await fetch("/shift", { method: "POST", body: fd });
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "Pitch shift failed");
+  return r.blob();
+}
+function getShifted() {  // tempo-preserving version, rendered by Rubber Band on the server
+  const k = "keep:" + semis;
+  if (!shifted.has(k)) {
+    const n = semis, st = $("status");
+    st.className = ""; st.innerHTML = '<span class="spinner"></span>Pitch-shifting…';
+    const p = fetchShift(n, "keep").then(b => b.arrayBuffer()).then(a => audio().decodeAudioData(a))
+      .then(buf => { if (semis === n) st.textContent = `Pitch-shifted ${n > 0 ? "+" : ""}${n} semitones (tempo kept)`; return buf; })
+      .catch(e => { shifted.delete(k); st.className = "err"; st.textContent = "⚠ " + e.message; throw e; });
+    shifted.set(k, p);
+  }
+  return shifted.get(k);
+}
+$("download").onclick = async () => {
+  const btn = $("download"), label = btn.textContent; btn.disabled = true; btn.textContent = "Rendering…";
+  try {
+    const blob = await fetchShift(semis, pitchMode);
+    const base = file.name.replace(/\.[^.]+$/, ""), sign = semis > 0 ? "+" : "";
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob);
+    a.download = `${base} (${sign}${semis}st${pitchMode === "repitch" ? " repitch" : ""}).wav`;
+    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  } catch (e) { $("status").className = "err"; $("status").textContent = "⚠ " + e.message; }
+  btn.textContent = label; updatePitchUI();
+};
+
+// ---------- playback ----------
+// times are always in original-sample seconds; repitch plays faster, so scale by rate()
+let playRate = 1, playToken = 0, looping = false, activeLoop = null;
+const loopRegion = () => sel || { start: 0, end: dur() };
+const curTime = () => {
+  if (!playing) return playOffset;
+  let t = playOffset + (audio().currentTime - playStart) * playRate;
+  if (activeLoop && t >= activeLoop.end) t = activeLoop.start + (t - activeLoop.start) % (activeLoop.end - activeLoop.start);
+  return Math.min(dur(), t);
+};
+function setLoop(on) {
+  looping = on; $("loop").classList.toggle("on", on);
+  if (playing) play(curTime()); else drawWave();
+}
+$("loop").onclick = () => setLoop(!looping);
+async function play(from) {
+  if (!buffer) return;
+  const token = ++playToken;
+  let buf = buffer;
+  if (pitchMode === "keep" && semis !== 0) { try { buf = await getShifted(); } catch { return; } }
+  if (token !== playToken) return;  // something newer was requested while waiting
+  stop(true);
+  const a = audio(); if (a.state === "suspended") await a.resume();
+  source = a.createBufferSource(); source.buffer = buf; source.connect(a.destination);
+  playRate = rate(); source.playbackRate.value = playRate;
+  let s = from ?? (sel ? sel.start : playOffset >= dur() ? 0 : playOffset);
+  activeLoop = null;
+  if (looping) {
+    const L = loopRegion();
+    if (s < L.start || s >= L.end - 0.01) s = L.start;
+    source.loop = true; source.loopStart = L.start; source.loopEnd = Math.min(L.end, buf.duration);
+    activeLoop = { start: L.start, end: source.loopEnd };
+    source.start(0, Math.min(s, buf.duration));
+  } else {
+    const length = sel && from === undefined ? sel.end - s : undefined;
+    source.start(0, Math.min(s, buf.duration), length);
+  }
+  playStart = a.currentTime; playOffset = s; playing = true;
+  const me = source;
+  source.onended = () => { if (source === me) { playing = false; playOffset = 0; $("play").textContent = "▶ Play"; drawWave(); highlightNow(); } };
+  $("play").textContent = "■ Stop";
+  const tick = () => {
+    const t = curTime();
+    if (t > view.end || t < view.start) setView(t, t + vlen()); else drawWave(); // follow the playhead
+    highlightNow(); if (playing) raf = requestAnimationFrame(tick);
+  }; tick();
+}
+function stop(keep) {
+  if (source) { source.onended = null; try { source.stop(); } catch {} source = null; }
+  if (playing && keep) playOffset = curTime();
+  playing = false; cancelAnimationFrame(raf); $("play").textContent = "▶ Play"; highlightNow();
+}
+function seek(t) { if (playing) play(t); else { playOffset = t; drawWave(); } }
+$("play").onclick = () => { if (playing) { playToken++; stop(); playOffset = 0; drawWave(); } else play(); };
+addEventListener("keydown", e => {
+  if (!buffer || e.target.tagName === "INPUT" || e.metaKey || e.ctrlKey) return;
+  if (e.code === "Space") { e.preventDefault(); $("play").click(); }
+  else if (e.key === "+" || e.key === "=") zoomBy(2);
+  else if (e.key === "-" || e.key === "_") zoomBy(0.5);
+  else if (e.key === "0") setView(0, dur());
+  else if (e.key === "l" || e.key === "L") setLoop(!looping);
+});
+
+// ---------- chord synth ----------
+function playChord(notes, bass) {
+  const a = audio(), now = a.currentTime, out = a.createGain();
+  out.gain.setValueAtTime(0, now); out.gain.linearRampToValueAtTime(0.22, now + 0.02);
+  out.gain.exponentialRampToValueAtTime(0.001, now + 1.8); out.connect(a.destination);
+  const root = noteIdx(notes[0]);
+  let midis = notes.map(n => { let m = 60 + noteIdx(n); if (m < 60 + root) m += 12; return m; });
+  midis.push(48 + noteIdx(bass || notes[0]) - (noteIdx(bass || notes[0]) > 7 ? 12 : 0));
+  midis.forEach(m => {
+    const o = a.createOscillator(), f = 440 * Math.pow(2, (m - 69) / 12);
+    o.type = "triangle"; o.frequency.value = f; o.connect(out); o.start(now); o.stop(now + 1.9);
+  });
+  $("chordPiano").classList.remove("hidden");
+  showPiano($("chordPiano"), notes);
+}
+
+// ---------- transposition (labels follow the pitch shift) ----------
+const tn = (n, s) => n ? NOTES[((noteIdx(n) + s) % 12 + 12) % 12] : n;
+const tLabel = (l, s) => l === "N.C." ? l :
+  l.replace(/^([A-G][#b]?)(.*?)(?:\/([A-G][#b]?))?$/, (m, r, q, b) => tn(r, s) + q + (b ? "/" + tn(b, s) : ""));
+const tKey = (name, s) => { const [t, m] = name.split(" "); return tn(t, s) + " " + m; };
+function transposed(r, s) {
+  const k = r.key && {
+    ...r.key, name: tKey(r.key.name, s), relative: tKey(r.key.relative, s), scale: r.key.scale.map(n => tn(n, s)),
+    alternatives: r.key.alternatives.map(a => ({ ...a, name: tKey(a.name, s) })),
+    diatonic_chords: r.key.diatonic_chords.map(c => ({ ...c, name: tLabel(c.name, s), notes: c.notes.map(n => tn(n, s)) })),
+  };
+  return {
+    ...r, key: k, tempo: r.tempo * rate(),
+    chords: r.chords.map(c => ({ ...c, label: tLabel(c.label, s), bass: tn(c.bass, s), notes: c.notes && c.notes.map(n => tn(n, s)) })),
+    progression: r.progression.map(l => tLabel(l, s)),
+    bass_line: (r.bass_line || []).map(b => ({ ...b, note: tn(b.note, s) })),
+  };
+}
+
+// ---------- analysis ----------
+async function analyze() {
+  if (!file) return;
+  const st = $("status"); st.className = ""; st.innerHTML = '<span class="spinner"></span>Listening…';
+  const fd = new FormData(); fd.append("file", file);
+  if (sel) { fd.append("start", sel.start.toFixed(3)); fd.append("end", sel.end.toFixed(3)); }
+  try {
+    const r = await fetch("/analyze", { method: "POST", body: fd });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error || "Analysis failed");
+    result = j;
+    const nb = j.bars ? j.bars.length : 0, barsTxt = nb ? ` · ${nb} bar${nb > 1 ? "s" : ""}` : "";
+    st.textContent = (sel ? `Showing results for ${fmt(sel.start)}–${fmt(sel.end)}` : "Showing results for the whole sample") + barsTxt;
+    render();
+  } catch (e) { st.className = "err"; st.textContent = "⚠ " + e.message; }
+}
+
+const fmt = (t, d = 1) => { const m = Math.floor(t / 60), s = (t % 60).toFixed(d).padStart(d + 3, "0"); return `${m}:${s}`; };
+
+function render() {
+  const R = transposed(result, semis), k = R.key;
+  $("results").classList.remove("hidden");
+  if (k) {
+    $("keyName").textContent = k.name;
+    $("keyRel").textContent = `Relative key: ${k.relative} (same notes)`;
+    $("keyConf").style.width = k.confidence + "%";
+    $("keyAlt").textContent = `Confidence ${k.confidence}% · also possible: ${k.alternatives.slice(0, 2).map(a => a.name).join(", ")}`;
+    $("keyOrig").textContent = semis ? `Shifted ${semis > 0 ? "+" : ""}${semis} st · original: ${result.key.name}` : "";
+    $("scale").textContent = k.scale.join(" · ");
+    showPiano($("scalePiano"), k.scale);
+    $("diatonic").innerHTML = "";
+    k.diatonic_chords.forEach(c => $("diatonic").append(chip(c.name, c.roman, () => playChord(c.notes))));
+  }
+  const bpm = R.tempo;
+  $("bpm").textContent = bpm > 30 ? Math.round(bpm) + " BPM" : "—";
+  $("bpmAlt").textContent = bpm > 30 ? `Could also be ${Math.round(bpm / 2)} or ${Math.round(bpm * 2)} (half / double time)`
+    + (pitchMode === "repitch" && semis ? ` · original ${Math.round(result.tempo)}` : "") : "No clear beat in this slice";
+
+  $("prog").innerHTML = "";
+  const voiced = R.chords.filter(c => c.notes);
+  const { cycle, times } = repeatCycle(R.progression);
+  cycle.forEach(lbl => {
+    const c = voiced.find(x => x.label === lbl);
+    const ch = chip(lbl, c.roman, () => playChord(c.notes, c.bass)); ch.classList.add("prog"); $("prog").append(ch);
+  });
+  if (times > 1) { const t = document.createElement("span"); t.className = "prog-repeat"; t.textContent = `× ${times}`; $("prog").append(t); }
+  if (!R.progression.length) $("prog").textContent = "No chords found (silence or drums only).";
+
+  $("chordRows").innerHTML = "";
+  R.chords.forEach((c, i) => {
+    const tr = document.createElement("tr"); tr.className = "click"; tr.dataset.i = i;
+    const endBar = c.bar + Math.max(1, Math.ceil(c.bars - 0.01)) - 1;
+    const barTxt = c.bar === 0 ? "pickup" : endBar > c.bar ? `${c.bar}–${endBar}` : String(c.bar);
+    tr.innerHTML = `<td title="${fmt(c.start)}–${fmt(c.end)}">${barTxt}</td><td>${barLen(c.bars)}</td><td><b>${c.label}</b></td><td>${c.roman || ""}</td>
+      <td class="notes">${(c.notes || []).join(" ")}</td><td>${c.bass || ""}</td>
+      <td>${c.notes ? `<span class="conf"><i style="width:${c.confidence}%"></i></span>` : ""}</td>`;
+    tr.onclick = () => { if (c.notes) playChord(c.notes, c.bass); };
+    tr.ondblclick = () => play(c.start);
+    $("chordRows").append(tr);
+  });
+  drawAll();
+}
+
+function renderTimeline() {
+  const tl = $("timeline"); tl.innerHTML = ""; $("bassline").innerHTML = "";
+  if (!result || !buffer) return;
+  renderBass();
+  const R = transposed(result, semis), w = tl.clientWidth;
+  R.chords.forEach((c, i) => {
+    if (c.end < view.start || c.start > view.end) return;
+    const d = document.createElement("div");
+    d.className = "tl-chord" + (c.notes ? "" : " nc"); d.dataset.i = i;
+    const x0 = Math.max(-4, sx(c.start, w)), x1 = Math.min(w + 4, sx(c.end, w)); // clamp so labels stay visible when zoomed
+    d.style.left = (x0 + 1) + "px"; d.style.width = Math.max(2, x1 - x0 - 2) + "px";
+    d.textContent = c.label; d.title = `${c.label} ${c.roman ? "(" + c.roman + ")" : ""} · ${fmt(c.start)}`;
+    d.onclick = () => { if (c.notes) playChord(c.notes, c.bass); };
+    d.ondblclick = () => play(c.start);
+    tl.append(d);
+  });
+  highlightNow();
+}
+
+function renderBass() {
+  const lane = $("bassline"), w = lane.clientWidth, R = transposed(result, semis);
+  const runs = [];  // join repeated notes into one long block, like a held bass note
+  R.bass_line.forEach(b => {
+    const last = runs[runs.length - 1];
+    if (last && last.note === b.note && !b.downbeat) last.end = b.end; else runs.push({ ...b });
+  });
+  runs.forEach(r => {
+    if (!r.note || r.end < view.start || r.start > view.end) return;
+    const x0 = Math.max(-4, sx(r.start, w)), x1 = Math.min(w + 4, sx(r.end, w));
+    const d = document.createElement("div"); d.className = "bass-note";
+    d.style.left = (x0 + 1) + "px"; d.style.width = Math.max(2, x1 - x0 - 2) + "px";
+    d.textContent = x1 - x0 > 14 ? r.note : ""; d.title = `Bass ${r.note} · ${fmt(r.start)}`;
+    d.dataset.s = r.start; d.dataset.e = r.end;
+    d.onclick = () => playBass(r.note); d.ondblclick = () => play(r.start);
+    lane.append(d);
+  });
+}
+
+function playBass(note) {
+  const a = audio(), now = a.currentTime, g = a.createGain(), o = a.createOscillator();
+  let m = 36 + noteIdx(note); if (m > 43) m -= 12;   // around C2
+  o.type = "sawtooth"; o.frequency.value = 440 * Math.pow(2, (m - 69) / 12);
+  const lp = a.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 600;
+  g.gain.setValueAtTime(0, now); g.gain.linearRampToValueAtTime(0.35, now + 0.01); g.gain.exponentialRampToValueAtTime(0.001, now + 1.2);
+  o.connect(lp); lp.connect(g); g.connect(a.destination); o.start(now); o.stop(now + 1.3);
+}
+
+function repeatCycle(p) {  // ["Am","F","C","G","Am","F","C","G"] -> cycle of 4, × 2
+  for (let n = 1; n <= p.length / 2; n++) {
+    if (p.length % n) continue;
+    if (p.every((x, i) => x === p[i % n])) return { cycle: p.slice(0, n), times: p.length / n };
+  }
+  return { cycle: p, times: 1 };
+}
+
+const barLen = b => b >= 0.99 && Math.abs(b - Math.round(b)) < 0.05 ? `${Math.round(b)} bar${Math.round(b) > 1 ? "s" : ""}`
+  : Math.abs(b - 0.5) < 0.05 ? "½ bar" : `${Math.round(b * 4)} beat${Math.round(b * 4) > 1 ? "s" : ""}`;
+
+function highlightNow() {
+  if (!result) return; const t = curTime();
+  document.querySelectorAll(".bass-note").forEach(el => el.classList.toggle("on", playing && t >= +el.dataset.s && t < +el.dataset.e));
+  document.querySelectorAll(".tl-chord").forEach(el => {
+    const c = result.chords[el.dataset.i]; el.classList.toggle("on", playing && t >= c.start && t < c.end);
+  });
+}
+
+function chip(name, roman, onclick) {
+  const d = document.createElement("div"); d.className = "chip"; d.onclick = onclick;
+  d.innerHTML = `<div class="n">${name}</div><div class="r">${roman || "&nbsp;"}</div>`; return d;
+}
+
+function showPiano(el, notes) {
+  const on = new Set(notes.map(noteIdx)); el.innerHTML = "";
+  const whites = [0, 2, 4, 5, 7, 9, 11], blacks = { 1: 0, 3: 1, 6: 3, 8: 4, 10: 5 };
+  for (let o = 0; o < 2; o++) whites.forEach(n => { const k = document.createElement("div"); k.className = "wk" + (on.has(n) ? " on" : ""); el.append(k); });
+  for (let o = 0; o < 2; o++) Object.entries(blacks).forEach(([n, wi]) => {
+    const k = document.createElement("div"); k.className = "bk" + (on.has(+n) ? " on" : "");
+    k.style.left = `calc(${(o * 7 + wi + 1) / 14 * 100}% - 2.3%)`; el.append(k);
+  });
+}
+</script>
+</body>
+</html>

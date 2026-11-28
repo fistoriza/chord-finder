@@ -1,0 +1,13 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# macOS
+.DS_Store
+
+# local editor / Claude settings
+.claude/
+
+# temporary test file the app may stage
+static/_test.wav
